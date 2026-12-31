@@ -1,13 +1,13 @@
 // Browser-to-browser networking. PeerJS's free public server only introduces the
 // devices to each other; after that, players talk directly to the host's browser.
-const PEER_PREFIX = 'slipword-v2-';
+const PEER_PREFIX = 'slipword-v3-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const store = {
-  get(k) { try { return JSON.parse(sessionStorage.getItem('slipword2-' + k)); } catch { return null; } },
-  set(k, v) { try { sessionStorage.setItem('slipword2-' + k, JSON.stringify(v)); } catch {} },
-  del(k) { try { sessionStorage.removeItem('slipword2-' + k); } catch {} },
+  get(k) { try { return JSON.parse(sessionStorage.getItem('slipword3-' + k)); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem('slipword3-' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { sessionStorage.removeItem('slipword3-' + k); } catch {} },
 };
 
 class Host {

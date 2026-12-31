@@ -1,6 +1,9 @@
 // Rules engine. Runs only in the host's browser; players receive view() results.
 const MIN_PLAYERS = 3, MAX_PLAYERS = 16;
-const POINTS = { regular: 1, drifter: 3, blank: 4 };
+const POINTS = { regular: 1, drifter: 3, blank: 4, fool: 2 };
+// Optional extras, dealt on top of a role. The mime is public and changes every round.
+const EXTRAS = ['judge', 'avenger', 'fool', 'lovers', 'mime'];
+const MIN_LOVERS = 5;
 
 const shuffle = a => {
   a = [...a];
@@ -21,12 +24,15 @@ class Game {
   constructor(saved) {
     this.s = saved || {
       phase: 'lobby', players: [], nextId: 1, used: [], round: 0,
-      settings: { auto: true, drifters: 1, blanks: 0, showRoles: true, custom: '', onlyCustom: false },
+      settings: { auto: true, drifters: 1, blanks: 0, showRoles: true, custom: '', onlyCustom: false, ...Object.fromEntries(EXTRAS.map(k => [k, false])) },
       pair: null, order: [], last: null, winner: null,
+      queue: [], actor: null, voted: false, fool: null, mime: null,
     };
   }
   get playing() { return !['lobby', 'end'].includes(this.s.phase); }
   get alive() { return this.s.players.filter(p => p.alive); }
+  get regulars() { return this.alive.filter(p => p.role === 'regular').length; }
+  get outsiders() { return this.alive.length - this.regulars; }
   get seated() { return this.s.players.filter(p => !p.gone); }
   find(id) { return this.s.players.find(p => p.id === id); }
 
@@ -59,6 +65,7 @@ class Game {
     if (n < MIN_PLAYERS) return `Il faut au moins ${MIN_PLAYERS} joueurs.`;
     if (k < 1) return 'Ajoutez au moins un Intrus ou un Sans-mot.';
     if (k > maxSpecials(n)) return `À ${n} joueurs, il peut y avoir ${maxSpecials(n)} Intrus et Sans-mot au maximum, au total.`;
+    if (st.lovers && n < MIN_LOVERS) return `Les Amoureux se jouent à partir de ${MIN_LOVERS} joueurs.`;
     if (st.onlyCustom && !parsePairs(st.custom).length) return 'Ajoutez au moins une paire de mots à vous.';
     return '';
   }
@@ -69,13 +76,14 @@ class Game {
     if (!p) return 'Vous n’êtes pas dans cette partie.';
     if (['settings', 'start', 'next', 'out', 'kick', 'lobby'].includes(a)) return isHost ? this[a](v) : 'Seul l’hôte peut faire ça.';
     if (a === 'guess') return this.guess(p, v);
+    if (a === 'pick') return this.pick(p, v);
   }
 
   settings(v) {
     if (this.playing) return;
     const st = this.s.settings;
     for (const k of ['drifters', 'blanks']) if (k in v) { st[k] = Math.max(0, Math.min(7, v[k])); st.auto = false; }
-    for (const k of ['auto', 'showRoles', 'onlyCustom']) if (k in v) st[k] = !!v[k];
+    for (const k of ['auto', 'showRoles', 'onlyCustom', ...EXTRAS]) if (k in v) st[k] = !!v[k];
     if ('custom' in v) st.custom = String(v.custom).slice(0, 5000);
     this.autoRoles();
   }
@@ -97,16 +105,21 @@ class Game {
     shuffle(s.players).forEach((p, i) => {
       p.role = i < st.blanks ? 'blank' : i < st.blanks + st.drifters ? 'drifter' : 'regular';
       p.word = s.pair[p.role] || null;
-      p.alive = true;
+      Object.assign(p, { alive: true, power: null, lover: null, shown: false, gain: 0 });
     });
-    Object.assign(s, { round: 0, last: null, winner: null });
+    const powers = [...['judge', 'avenger', 'fool'].filter(k => st[k]), ...(st.lovers ? ['lover', 'lover'] : [])];
+    const holders = shuffle(s.players).slice(0, powers.length);
+    holders.forEach((p, i) => { p.power = powers[i]; });
+    const [a, b] = holders.filter(p => p.power === 'lover');
+    if (a) { a.lover = b.id; b.lover = a.id; }
+    Object.assign(s, { round: 0, last: null, winner: null, queue: [], voted: false, fool: null, mime: null });
     this.newRound();
   }
 
   lobby() {
     const s = this.s;
     s.players = this.seated;
-    s.players.forEach(p => Object.assign(p, { role: null, word: null, alive: false }));
+    s.players.forEach(p => Object.assign(p, { role: null, word: null, alive: false, power: null, lover: null }));
     Object.assign(s, { phase: 'lobby', pair: null, last: null, winner: null });
     this.autoRoles();
   }
@@ -116,6 +129,8 @@ class Game {
     const s = this.s;
     s.order = this.noBlankFirst(shuffle(this.alive).map(p => p.id));
     s.phase = 'play';
+    s.actor = null;
+    s.mime = this.s.settings.mime ? shuffle(this.alive.filter(p => p.id !== s.mime))[0].id : null;
     s.round++;
   }
   noBlankFirst(order) {
@@ -123,61 +138,97 @@ class Game {
     return [...order.slice(i), ...order.slice(0, i)];
   }
 
-  // Host only: a tied vote, or a Blank who is away and can't guess.
+  // Host only: a tied vote, or a player who is away and can't answer.
   next() {
     const s = this.s;
-    if (s.phase === 'play') { s.last = { id: null }; this.newRound(); }
-    else if (s.phase === 'guess') this.afterOut();
+    if (s.phase === 'guess' || s.phase === 'revenge') return this.advance();
+    const judge = s.phase === 'play' && this.alive.find(p => p.power === 'judge');
+    if (judge) { judge.shown = true; s.actor = judge.id; s.phase = 'judge'; }
+    else if (s.phase === 'play' || s.phase === 'judge') this.tie();
+  }
+  tie() {
+    this.s.last = { falls: [], guesses: [] };
+    this.newRound();
   }
 
   // Host only: the table voted this player out.
   out(id) {
-    const s = this.s, p = this.find(id);
-    if (s.phase !== 'play' || !p?.alive) return;
+    if (this.s.phase === 'play') this.voteOut(this.find(id));
+  }
+  voteOut(p) {
+    const s = this.s;
+    if (!p?.alive) return;
+    if (p.power === 'fool' && !s.voted) s.fool = p.id;
+    s.voted = true;
+    s.last = { falls: [], guesses: [] };
+    this.fall(p, 'vote');
+    this.advance();
+  }
+
+  // The Judge settles a tie, or the Avenger takes someone along.
+  pick(p, id) {
+    const s = this.s, target = this.find(id);
+    if (!['judge', 'revenge'].includes(s.phase) || s.actor !== p.id || !target?.alive || target === p) return;
+    if (s.phase === 'judge') return this.voteOut(target);
+    this.fall(target, 'revenge');
+    this.advance();
+  }
+
+  // One fall can cause others, and each may leave something to answer before the game goes on.
+  fall(p, why) {
+    const s = this.s;
     p.alive = false;
-    s.last = { id };
-    if (p.role === 'blank') s.phase = 'guess'; else this.afterOut();
+    s.last.falls.push({ id: p.id, why });
+    if (p.role === 'blank') s.queue.push({ phase: 'guess', id: p.id });
+    if (p.power === 'avenger') s.queue.push({ phase: 'revenge', id: p.id });
+    const partner = this.find(p.lover);
+    if (partner?.alive) this.fall(partner, 'lover');
+  }
+  advance() {
+    const s = this.s;
+    for (let step; (step = s.queue.shift());) {
+      if (this.find(step.id).gone || (step.phase === 'revenge' && !this.outsiders)) continue;
+      s.phase = step.phase; s.actor = step.id;
+      return;
+    }
+    if (!this.outsiders) this.finish('regulars');
+    else if (this.regulars <= 1) this.finish('outsiders');
+    else this.newRound();
   }
 
   guess(p, text) {
     const s = this.s;
-    if (s.phase !== 'guess' || s.last.id !== p.id) return;
+    if (s.phase !== 'guess' || s.actor !== p.id) return;
     text = clean(text, 40);
     if (!text) return 'Écrivez d’abord votre réponse.';
-    s.last.guess = text;
-    if (sameWord(text, s.pair.regular)) this.finish('blank'); else this.afterOut();
+    s.last.guesses.push({ id: p.id, text });
+    if (sameWord(text, s.pair.regular)) this.finish('blank'); else this.advance();
   }
 
-  afterOut() {
-    const regulars = this.alive.filter(p => p.role === 'regular').length;
-    if (regulars === this.alive.length) this.finish('regulars');
-    else if (regulars <= 1) this.finish('outsiders');
-    else this.newRound();
-  }
   finish(winner) {
     const s = this.s;
     s.phase = 'end'; s.winner = winner;
     s.players.forEach(p => {
-      p.won = !!p.role && !p.gone && (winner === 'blank' ? p.id === s.last.id : winner === 'regulars' ? p.role === 'regular' : p.role !== 'regular');
-      if (p.won) p.score += POINTS[p.role];
+      const won = winner === 'blank' ? p.id === s.actor : winner === 'regulars' ? p.role === 'regular' : p.role !== 'regular';
+      p.gain = !p.role || p.gone ? 0 : (won ? POINTS[p.role] : 0) + (p.id === s.fool ? POINTS.fool : 0);
+      p.score += p.gain;
     });
   }
 
   kick(id) {
     const s = this.s, p = this.find(id);
     if (!p) return;
-    const phase = s.phase;
     if (!this.playing || !p.role) {
       s.players = s.players.filter(q => q !== p);
       this.autoRoles();
       return;
     }
-    const wasAlive = p.alive;
+    const wasAlive = p.alive, voting = s.phase === 'play' || s.phase === 'judge';
     p.gone = true; p.alive = false; p.online = false;
-    if (phase === 'guess' && s.last.id === id) return this.afterOut();
+    if (!voting && s.actor === id) return this.advance();
     if (!wasAlive) return;
-    const regulars = this.alive.filter(q => q.role === 'regular').length;
-    if (phase !== 'guess' && (regulars === this.alive.length || regulars <= 1)) return this.afterOut();
+    if (voting && (!this.outsiders || this.regulars <= 1)) return this.advance();
+    if (s.phase === 'judge' && s.actor === id) return this.tie();
     s.order = this.noBlankFirst(s.order.filter(i => i !== id));
   }
 
@@ -186,18 +237,21 @@ class Game {
     const s = this.s, end = s.phase === 'end', st = s.settings;
     const count = r => s.players.filter(q => q.role === r).length;
     return {
-      phase: s.phase, round: s.round, order: s.order, last: s.last, winner: s.winner,
+      phase: s.phase, round: s.round, order: s.order, last: s.last, winner: s.winner, actor: s.actor, mime: s.mime,
+      extras: EXTRAS.filter(k => st[k]),
       pair: end ? s.pair : null,
       counts: this.playing || end ? { drifter: count('drifter'), blank: count('blank') } : { drifter: st.drifters, blank: st.blanks },
       showRoles: st.showRoles,
       host: isHost ? { settings: st, problem: this.setupProblem() } : null,
       players: s.players.map(q => ({
         id: q.id, name: q.name, face: q.face, online: q.online, score: q.score, alive: q.alive, gone: !!q.gone,
-        playing: !!q.role, won: end && !!q.won,
+        playing: !!q.role, gain: end ? q.gain || 0 : 0,
         role: q.role && (end || !q.alive) ? q.role : null,
+        power: q.role && (end || !q.alive || q.shown) ? q.power : null,
       })),
       me: {
         id: p.id, name: p.name, isHost, word: p.word, alive: p.alive, playing: !!p.role,
+        power: p.power || null, lover: p.lover || null,
         role: st.showRoles || p.role === 'blank' || !p.alive || end ? p.role : null,
       },
     };

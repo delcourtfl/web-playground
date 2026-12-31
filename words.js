@@ -82,4 +82,81 @@ Marathon/Randonnée
 Raclette/Fondue
 Croissant/Brioche
 Pétanque/Bowling
+Champagne/Cidre
+Minuit/Midi
+Confettis/Serpentins
+Feu d'artifice/Pétard
+Résolution/Promesse
+Réveillon/Pique-nique
+Compte à rebours/Chronomètre
+Huître/Moule
+Foie gras/Pâté
+Saumon fumé/Thon
+Bûche/Tiramisu
+Smoking/Costume
+Paillettes/Maquillage
+Calendrier/Horloge
+Gueule de bois/Migraine
+Boule à facettes/Guirlande
+Discothèque/Bar
+Cotillons/Déguisement
+Toast/Discours
+Bisou/Câlin
+Père Noël/Lutin
+Sapin/Palmier
+Cadeau/Surprise
+Playlist/Radio
+Selfie/Portrait
+Canapé/Fauteuil
+Avion/Hélicoptère
+Tigre/Lion
+Dauphin/Requin
+Grenouille/Crapaud
+Poule/Canard
+Âne/Zèbre
+Araignée/Scorpion
+Escargot/Tortue
+Tomate/Poivron
+Banane/Ananas
+Carotte/Radis
+Riz/Semoule
+Sushi/Tartare
+Hamburger/Hot-dog
+Glace/Yaourt
+Mayonnaise/Ketchup
+Bière/Vin
+Piano/Accordéon
+Batterie/Tambour
+Football/Rugby
+Tennis/Badminton
+Judo/Boxe
+Yoga/Méditation
+Poker/Belote
+Puzzle/Mots croisés
+Roman/Bande dessinée
+Policier/Pompier
+Avocat/Juge
+Astronaute/Pilote
+Princesse/Sorcière
+Dragon/Dinosaure
+Aspirateur/Balai
+Lave-linge/Lave-vaisselle
+Marteau/Tournevis
+Cravate/Écharpe
+Chapeau/Casquette
+Basket/Sandale
+Jupe/Robe
+Tente/Cabane
+Bateau/Sous-marin
+Métro/Trottoir roulant
+Orage/Tempête
+Étoile/Planète
+Rivière/Cascade
+Montagne/Colline
+Piscine à balles/Trampoline
+Zoo/Cirque
+Musicien/Danseur
+Mot de passe/Code secret
+Télévision/Ordinateur
+Secret/Mensonge
 `.trim().split('\n').map(l => l.split('/'));

@@ -9,6 +9,18 @@ It is an original game in the "undercover word" party genre: the *Intrus*
 (Drifter) plays the undercover role, the *Sans-mot* (Blank) has no word, and
 everyone else is a *Civil*.
 
+## Bonus roles
+
+The host can switch these on in the lobby. They are dealt at random on top of a
+player's camp, so they never change who wins.
+
+- **Juge** (Judge): settles tied votes on their phone.
+- **Vengeur** (Avenger): when eliminated, takes another player along.
+- **Bouffon** (Fool): 2 bonus points if the first vote eliminates them.
+- **Amoureux** (Lovers): two linked players; if one falls, so does the other.
+  Needs at least 5 players.
+- **Mime**: each round, one player picked at random mimes their clue.
+
 ## Put it online
 
 In the GitHub repository, open **Settings > Pages**, choose **Deploy from a

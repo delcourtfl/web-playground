@@ -84,7 +84,7 @@ details{margin:8px 0 16px}summary{font-weight:700;cursor:pointer;min-height:44px
 .slip.alt{background:var(--sun);transform:rotate(2deg)}
 .skip{text-align:center;margin-top:22px}
 .overlay{position:fixed;inset:0;background:rgba(43,16,51,.75);display:grid;place-items:center;padding:16px;overflow:auto;z-index:5}
-.sheet{max-width:560px}.sheet ol{padding-left:22px}.sheet li,.sheet p{margin-bottom:10px}
+.sheet{max-width:560px}.sheet ol,.sheet ul{padding-left:22px}.sheet li,.sheet p{margin-bottom:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;width:max-content;max-width:calc(100vw - 32px);visibility:hidden;z-index:9;border:2px solid #fff}
 #toast.on{visibility:visible}
 @media(prefers-reduced-motion:no-preference){.card{transition:transform .2s}.card.open{animation:in .22s}@keyframes in{from{transform:rotate(-1.2deg) scaleY(.6)}}}
