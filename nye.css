@@ -1,4 +1,4 @@
-/* Slipword, réveillon : minuit, or et papier crème. Loaded after style.css; remove its link in index.html to get the base look back. */
+/* SecretWord, réveillon : minuit, or et papier crème. Loaded after style.css; remove its link in index.html to get the base look back. */
 :root{--bg:#14123a;--ink:#1d1a4b;--paper:#fff8e7;--pink:#ffe3a3;--sun:#f6c453;--glow:#fff3cf;--ring:radial-gradient(circle,transparent 28%,#000 29% 62%,transparent 63%)}
 body{background:radial-gradient(circle at 15% 12%,#4a2a7a55,transparent 32%),radial-gradient(circle at 88% 22%,#b8862f44,transparent 30%),var(--bg);background-attachment:fixed}
 /* text sitting straight on the night sky */

@@ -1,4 +1,4 @@
-# Slipword
+# SecretWord
 
 A social bluffing word game for 3 to 16 players, each on their own phone or
 sharing a single one. Most

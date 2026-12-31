@@ -94,7 +94,7 @@ function home() {
   const seats = [['Lac', 0], ['Lac', 3], ['Piscine', 2], ['Lac', 5], ['', 4]];
   return `<div class="home">
     <header class="poster">
-      <h1>Slipword</h1>
+      <h1>SecretWord</h1>
       <p class="lead">Chacun reçoit un mot secret. L’un est un peu différent. Un autre manque.</p>
       <div class="table" role="img" aria-label="Cinq joueurs tiennent un papier. Trois disent Lac, un dit Piscine, un est vide.">
         ${seats.map(([w, f], i) => `<div class="seat">${face(f)}<span class="slip s${i}">${w || '&nbsp;'}</span></div>`).join('')}
@@ -262,7 +262,7 @@ function render() {
   const open = $('#pairs')?.open;
   const screens = { lobby, play, guess, judge: choose, revenge: choose, end };
   document.body.dataset.phase = view?.phase || 'home';
-  app.innerHTML = french((!view ? home() : `<div class="game"><header class="bar"><h1>Slipword</h1><span>${view.phase === 'lobby' || view.phase === 'end' ? (view.local ? 'Un téléphone' : `Code ${esc(net.code)}`) : `Tour ${view.round}`}</span>${btn('rules', 'Règles', 'text')}${btn('leave', 'Quitter', 'text')}</header>
+  app.innerHTML = french((!view ? home() : `<div class="game"><header class="bar"><h1>SecretWord</h1><span>${view.phase === 'lobby' || view.phase === 'end' ? (view.local ? 'Un téléphone' : `Code ${esc(net.code)}`) : `Tour ${view.round}`}</span>${btn('rules', 'Règles', 'text')}${btn('leave', 'Quitter', 'text')}</header>
     ${status ? `<p class="status" role="status">${esc(status)}</p>` : ''}
     ${(view.deal?.length ? pass : screens[view.phase])()}</div>`) + (rules ? rulesBox() : ''));
   if ($('#pairs')) $('#pairs').open = !!open;
@@ -305,7 +305,7 @@ const ACTIONS = {
   },
   async share() {
     const url = `${location.href.split('#')[0]}#${net.code}`;
-    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: 'Slipword', text: `Rejoins ma partie de Slipword : ${net.code}`, url }); } catch {} return; }
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: 'SecretWord', text: `Rejoins ma partie de SecretWord : ${net.code}`, url }); } catch {} return; }
     try { await navigator.clipboard.writeText(url); toast('Lien d’invitation copié.'); } catch { prompt('Copiez ce lien d’invitation :', url); }
   },
 };
