@@ -13,6 +13,7 @@ const POWERS = {
   judge: { name: 'Juge', tip: 'En cas d’égalité, c’est vous qui tranchez.' },
   avenger: { name: 'Vengeur', tip: 'Si vous tombez, vous emportez quelqu’un avec vous.' },
   fool: { name: 'Bouffon', tip: `Soyez la première personne éliminée par un vote : ${plural(POINTS.fool, 'point')} de bonus.` },
+  thief: { name: 'Voleur', tip: 'Une fois par partie, regardez en secret le mot de quelqu’un.' },
   lover: { name: 'Amoureux', tip: 'Si l’un de vous tombe, l’autre tombe aussi.' },
 };
 // How the extras are offered in the lobby and explained in the rules.
@@ -20,6 +21,7 @@ const EXTRA_INFO = {
   judge: ['Juge', 'tranche en cas d’égalité'],
   avenger: ['Vengeur', 'emporte quelqu’un dans sa chute'],
   fool: ['Bouffon', `gagne ${plural(POINTS.fool, 'point')} si le premier vote l’élimine`],
+  thief: ['Voleur', 'regarde une fois le mot de quelqu’un, en secret'],
   lovers: ['Amoureux', `deux joueurs liés : si l’un tombe, l’autre aussi (dès ${MIN_LOVERS} joueurs)`],
   mime: ['Mime', 'à chaque tour, une personne mime son indice'],
 };
@@ -75,6 +77,7 @@ const handlers = {
 };
 function goHome(message = '') { net = null; view = null; status = ''; busy = false; homeError = message; render(); }
 function host(name, saved) { net = new Host({ name, saved, ...handlers }); }
+function local(name, saved) { net = new Local({ name, saved, ...handlers }); }
 function joinGame(code, name, token) { busy = true; homeError = ''; status = ''; net = new Guest({ code, name, token, ...handlers }); render(); }
 
 let lock = null;
@@ -102,7 +105,7 @@ function home() {
       <form data-form="${code ? 'join' : 'host'}">
         <label for="name">Votre prénom</label>
         <input id="name" maxlength="16" autocomplete="nickname" value="${esc(savedName())}" required>
-        ${code ? '' : `<button class="main" ${busy ? 'disabled' : ''}>Créer une partie</button><p class="or">ou rejoindre celle d’un ami</p>`}
+        ${code ? '' : `<button class="main" ${busy ? 'disabled' : ''}>Créer une partie</button>${btn('local', 'Jouer sur un seul téléphone', 'alone')}<p class="or">ou rejoindre celle d’un ami</p>`}
         <label for="code">Code de la partie</label>
         <div class="row"><input id="code" class="code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(code)}">
         <button ${code ? 'class="main"' : 'type="button" data-act="join"'} ${busy ? 'disabled' : ''}>${busy ? 'Connexion…' : 'Rejoindre'}</button></div>
@@ -146,10 +149,15 @@ function lobby() {
   const step = (k, label) => `<div class="step"><span>${label}</span><button type="button" data-act="step" data-v="${k}:-1" aria-label="Moins de ${label}">−</button><output>${h.settings[k]}</output><button type="button" data-act="step" data-v="${k}:1" aria-label="Plus de ${label}">+</button></div>`;
   const check = (k, label) => `<label class="check"><input type="checkbox" id="${k}" data-set="${k}" ${h.settings[k] ? 'checked' : ''}> ${label}</label>`;
   return `<div class="cols">
-    <section class="panel invite"><h2>Invitez vos amis</h2><p class="bigcode" aria-label="Code de la partie">${esc(net.code)}</p>
+    ${view.local ? `<section class="panel"><h2>Qui joue ?</h2>
+      <p>Un seul téléphone suffit : il passe de main en main, et chacun regarde son papier en secret.</p>
+      <form data-form="add"><label for="add">Prénom</label><div class="row"><input id="add" maxlength="16" autocomplete="off"><button>Ajouter</button></div></form>
+      <h2 class="gap">${plural(view.players.length, 'joueur')}</h2>
+      ${people(view.players, p => scored ? plural(p.score, 'point') : 'À table', true)}</section>`
+    : `<section class="panel invite"><h2>Invitez vos amis</h2><p class="bigcode" aria-label="Code de la partie">${esc(net.code)}</p>
       <p>Ils ouvrent le lien, ou saisissent ce code sur la page d’accueil.</p>${btn('share', 'Partager le lien')}
       <h2 class="gap">${plural(view.players.length, 'joueur')}</h2>
-      ${people(view.players, p => presence(p) || (scored ? plural(p.score, 'point') : 'À table'), true)}</section>
+      ${people(view.players, p => presence(p) || (scored ? plural(p.score, 'point') : 'À table'), true)}</section>`}
     <section class="panel"><h2>Cette partie</h2>
       ${h ? `${step('drifters', 'Intrus')}${step('blanks', 'Sans-mot')}
         ${check('auto', 'Équilibrer automatiquement')}
@@ -176,6 +184,23 @@ function slip() {
       : `<strong>Votre papier</strong><em>Touchez pour regarder, à l’abri des regards.</em>`}</button>`;
 }
 
+// The Thief's choice, then what they saw. Only while their own paper is open.
+function theft() {
+  const m = view.me;
+  if (!peek || m.power !== 'thief') return '';
+  if (m.stolen) return `<p class="panel">Le papier de ${nameOf(m.stolen.id)} : <b>${m.stolen.word ? esc(m.stolen.word) : 'aucun mot'}</b></p>`;
+  return m.alive ? `<section class="panel"><h2>Quel mot voler ?</h2><p>Une seule fois par partie. Vous pouvez aussi attendre.</p>${ballot(view.players.filter(p => p.alive && p.id !== m.id), 'steal')}</section>` : '';
+}
+
+// One-phone mode: hand the phone over, look, hide, next.
+function pass() {
+  const id = view.deal[0], next = view.deal[1];
+  return `<div class="solo"><div class="turn">${face(player(id).face)}<div><h2>${peek ? `${nameOf(id)}, retenez bien` : `Passez le téléphone à ${nameOf(id)}`}</h2><p>${peek ? 'Personne d’autre ne doit voir cet écran.' : `Seul ${nameOf(id)} doit toucher le papier.`}</p></div></div>
+    ${slip()}${theft()}
+    ${peek ? btn('seen', next ? `C’est vu, passer à ${nameOf(next)}` : view.again ? 'C’est vu' : 'C’est vu, on commence', 'main') : ''}
+    ${view.again && !peek ? `<p class="skip">${btn('seen', 'Retour à la partie', 'text')}</p>` : ''}</div>`;
+}
+
 // Who fell since the last vote, and why. A Blank about to guess is announced separately.
 const WHY = { vote: 'était', revenge: 'tombe par vengeance :', lover: 'tombe par amour :' };
 const falls = skip => view.last.falls.filter(f => f.id !== skip).map(f => {
@@ -191,10 +216,10 @@ const ballot = (list, act) => `<div class="ballot">${list.map(p => `<button type
 
 function play() {
   const speaking = view.order.map(player).filter(Boolean), rest = view.players.filter(p => !p.alive && (p.playing || !p.gone));
-  return `<div class="cols"><div>${outcome()}${mimeLine()}${slip()}
+  return `<div class="cols"><div>${outcome()}${mimeLine()}${view.local ? '' : slip() + theft()}
     ${view.me.isHost ? `<section class="panel"><h2>Qui est éliminé ?</h2><p>Après les indices et le vote, touchez la personne désignée par la table.</p>
       ${ballot(speaking, 'out')}
-      ${btn('next', 'Égalité, on refait un tour')}</section>`
+      ${btn('next', 'Égalité, on refait un tour')}</section>${view.local ? `<details class="panel" id="again"><summary>Revoir son papier</summary><p>Pour un mot oublié, ou pour le Voleur.</p>${ballot(speaking, 'again')}</details>` : ''}`
     : `<p class="panel">${view.me.alive || !view.me.playing ? 'Donnez vos indices à voix haute, puis votez ensemble. L’hôte indique qui est éliminé.' : 'Vous êtes hors jeu. Gardez le secret !'}</p>`}</div>
     <section class="panel"><h2>Ordre de parole</h2><p>Parmi vous au départ : ${roleSummary(view.counts)}.</p>${extrasLine()}
       ${people(speaking, p => presence(p) || (p.id === view.order[0] ? 'Commence' : `Parle en position ${view.order.indexOf(p.id) + 1}`) + (p.id === view.mime ? ', en mimant' : '') + (p.power ? `. ${POWERS[p.power].name}` : ''), true)}
@@ -203,7 +228,7 @@ function play() {
 
 function guess() {
   const id = view.actor, mine = id === view.me.id;
-  return `<div class="solo">${falls(id)}<div class="turn">${face(player(id)?.face || 0)}<div><h2>${mine ? 'Démasqué ! Une dernière chance.' : `${nameOf(id)} était un Sans-mot`}</h2><p>${mine ? 'Trouvez le mot des Civils et vous gagnez la partie.' : 'Une seule réponse possible pour deviner le mot des Civils.'}</p></div></div>
+  return `<div class="solo">${falls(id)}<div class="turn">${face(player(id)?.face || 0)}<div><h2>${view.local ? `${nameOf(id)}, une dernière chance` : mine ? 'Démasqué ! Une dernière chance.' : `${nameOf(id)} était un Sans-mot`}</h2><p>${mine ? 'Trouvez le mot des Civils et vous gagnez la partie.' : 'Une seule réponse possible pour deviner le mot des Civils.'}</p></div></div>
     ${mine ? `<form data-form="guess" class="panel"><label for="guess">Le mot des Civils est</label><div class="row"><input id="guess" maxlength="40" autocomplete="off"><button class="main">Valider</button></div></form>` : '<p class="wait">En attente de sa réponse</p>'}
     ${view.me.isHost ? `<p class="skip">${btn('next', 'Passer, sans réponse', 'text')}</p>` : ''}</div>`;
 }
@@ -212,8 +237,9 @@ function guess() {
 function choose() {
   const id = view.actor, mine = id === view.me.id, judge = view.phase === 'judge';
   const title = judge ? (mine ? 'Égalité : à vous de trancher' : `Égalité : ${nameOf(id)} est Juge`) : mine ? 'Vous êtes Vengeur : qui tombe avec vous ?' : `${nameOf(id)} se venge`;
+  const heading = !view.local ? title : judge ? `Égalité : ${nameOf(id)} est Juge et tranche` : `${nameOf(id)} se venge : qui tombe aussi ?`;
   const text = judge ? (mine ? 'Choisissez entre les personnes à égalité.' : 'Sa décision départage les personnes à égalité.') : mine ? 'Touchez la personne que vous emportez.' : 'Quelqu’un va tomber aussi.';
-  return `<div class="solo">${judge ? '' : falls()}<div class="turn">${face(player(id)?.face || 0)}<div><h2>${title}</h2><p>${text}</p></div></div>
+  return `<div class="solo">${judge ? '' : falls()}<div class="turn">${face(player(id)?.face || 0)}<div><h2>${heading}</h2><p>${text}</p></div></div>
     ${mine ? `<div class="panel">${ballot(view.players.filter(p => p.alive && p.id !== id), 'pick')}</div>` : '<p class="wait">En attente de son choix</p>'}
     ${view.me.isHost ? `<p class="skip">${btn('next', judge ? 'Passer, personne n’est éliminé' : 'Passer, sans vengeance', 'text')}</p>` : ''}</div>`;
 }
@@ -236,9 +262,9 @@ function render() {
   const open = $('#pairs')?.open;
   const screens = { lobby, play, guess, judge: choose, revenge: choose, end };
   document.body.dataset.phase = view?.phase || 'home';
-  app.innerHTML = french((!view ? home() : `<div class="game"><header class="bar"><h1>Slipword</h1><span>${view.phase === 'lobby' || view.phase === 'end' ? `Code ${esc(net.code)}` : `Tour ${view.round}`}</span>${btn('rules', 'Règles', 'text')}${btn('leave', 'Quitter', 'text')}</header>
+  app.innerHTML = french((!view ? home() : `<div class="game"><header class="bar"><h1>Slipword</h1><span>${view.phase === 'lobby' || view.phase === 'end' ? (view.local ? 'Un téléphone' : `Code ${esc(net.code)}`) : `Tour ${view.round}`}</span>${btn('rules', 'Règles', 'text')}${btn('leave', 'Quitter', 'text')}</header>
     ${status ? `<p class="status" role="status">${esc(status)}</p>` : ''}
-    ${screens[view.phase]()}</div>`) + (rules ? rulesBox() : ''));
+    ${(view.deal?.length ? pass : screens[view.phase])()}</div>`) + (rules ? rulesBox() : ''));
   if ($('#pairs')) $('#pairs').open = !!open;
   for (const [id, v] of keep) { const e = document.getElementById(id); if (e) e.value = v; }
   const again = fid ? document.getElementById(fid) : fkey && [...app.querySelectorAll('[data-act]')].find(e => e.dataset.act === fkey[0] && (e.dataset.v || '') === fkey[1]);
@@ -260,11 +286,15 @@ function tryJoin() {
 }
 const ACTIONS = {
   join: tryJoin,
+  local() { homeError = ''; const name = clean($('#name').value, 16); if (name) try { localStorage.setItem('slipword-name', name); } catch {} local(name); $('#add').focus(); },
+  seen() { peek = false; net.seen(); scrollTo(0, 0); },
+  again(v) { peek = false; net.show(+v); scrollTo(0, 0); },
   nolink() { history.replaceState(null, '', location.pathname + location.search); homeError = ''; $('#code').value = ''; render(); },
   rules() { rules = !rules; render(); if (rules) $('.sheet button').focus({ preventScroll: true }); },
   peek() { peek = !peek; render(); },
   out(v) { if (confirm(`Éliminer ${player(+v).name} ? Son rôle sera révélé à tous.`)) net.act('out', +v); },
   pick(v) { if (confirm(`Choisir ${player(+v).name} ?`)) net.act('pick', +v); },
+  steal(v) { if (confirm(`Regarder le mot de ${player(+v).name} ? C’est possible une seule fois.`)) net.act('steal', +v); },
   step(v) { const [k, d] = v.split(':'); net.act('settings', { [k]: view.host.settings[k] + +d }); },
   kick(v) { if (confirm(`Retirer ${player(+v).name} de la partie ?`)) net.act('kick', +v); },
   leave() {
@@ -291,7 +321,9 @@ app.addEventListener('submit', e => {
   if (kind === 'join') return tryJoin();
   if (kind === 'host') { const name = readName(); if (name && !net) { busy = true; status = 'Ouverture de la partie…'; host(name); render(); } return; }
   const input = $('#' + kind), text = input.value.trim();
-  if (!text) { input.focus(); return toast('Écrivez d’abord votre réponse.'); }
+  if (!text) { input.focus(); return toast(kind === 'add' ? 'Entrez d’abord un prénom.' : 'Écrivez d’abord votre réponse.'); }
+  if (view.local) input.value = ''; // the next person must not find it filled in
+  if (kind === 'add') { if (!net.add(text)) input.value = text; $('#add').focus(); return; }
   net.act(kind, text);
 });
 app.addEventListener('change', e => {
@@ -304,8 +336,9 @@ document.addEventListener('visibilitychange', () => { if (net) keepAwake(); });
 
 /* ---------- pick up where a refresh left off ---------- */
 {
-  const h = store.get('host'), g = store.get('guest'), code = fromLink();
+  const h = store.get('host'), g = store.get('guest'), l = store.get('local'), code = fromLink();
   if (h && (!code || code === h.code)) host('', h);
   else if (g && (!code || code === g.code)) joinGame(g.code, g.name, g.token);
+  else if (l && !code) local('', l);
   render();
 }

@@ -5,10 +5,10 @@ body{background:radial-gradient(circle at 15% 12%,#4a2a7a55,transparent 32%),rad
 .poster,.bar,.finale,.solo>.turn:not(.panel),.solo>.wait,.skip{color:var(--glow)}
 .poster h1,.finale h2{color:var(--sun)}
 .slip,.panel,.status,.finale button,.card.open{color:var(--ink)}
-.finale button.main{background:var(--sun);color:var(--ink)}
+.finale button.main,.solo>.main{background:var(--sun);color:var(--ink)}
 .bar button.text:hover,.skip button.text:hover{background:none;color:var(--sun)}
 button.main:hover{background:#38327e}
-.finale button.main:hover{background:var(--pink)}
+.finale button.main:hover,.solo>.main:hover{background:var(--pink)}
 .poster .face,.solo>.turn:not(.panel) .face{filter:drop-shadow(0 0 1px var(--glow))}
 .slip,.card.open,input,textarea{background:var(--paper)}
 .slip.s2,.slip.alt{background:var(--sun)}

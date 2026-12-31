@@ -114,6 +114,41 @@ class Host {
   }
 }
 
+// One phone passed around the table: same rules, no network. Everyone sees the
+// screen, so it shows a neutral view, except while someone looks at their paper.
+class Local {
+  constructor({ name, saved, onView, onError }) {
+    Object.assign(this, { onView, onError });
+    this.game = new Game(saved?.state);
+    this.deal = saved?.deal || []; // ids still to look at their paper
+    this.again = !!saved?.again; // someone is checking their paper a second time
+    if (name) this.game.join(name, randomId());
+    this.sync();
+  }
+  add(name) {
+    const { error } = this.game.join(name, randomId());
+    if (error) this.onError(error); else this.sync();
+    return !error;
+  }
+  seen() { this.deal.shift(); this.again = false; this.sync(); }
+  show(id) { this.deal = [id]; this.again = true; this.sync(); }
+  act(a, v) {
+    const g = this.game;
+    const error = a === 'steal' ? g.act(this.deal[0], a, v, true) : a === 'guess' || a === 'pick' ? g.act(g.s.actor, a, v, true) : g[a](v);
+    if (error) return this.onError(error);
+    if (a === 'start') { this.deal = g.s.players.map(p => p.id); this.again = false; }
+    this.sync();
+  }
+  sync() {
+    const g = this.game, s = g.s;
+    store.set('local', { state: s, deal: this.deal, again: this.again });
+    const holder = this.deal[0] || (['guess', 'judge', 'revenge'].includes(s.phase) ? s.actor : 0);
+    const view = g.view(g.find(holder) || { id: 0, name: '' }, true);
+    this.onView({ ...view, local: true, deal: this.deal, again: this.again });
+  }
+  leave() { store.del('local'); }
+}
+
 class Guest {
   constructor({ code, name, token, onView, onStatus, onError, onEnd }) {
     Object.assign(this, { code, name, onView, onStatus, onError, onEnd });

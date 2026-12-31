@@ -2,7 +2,7 @@
 const MIN_PLAYERS = 3, MAX_PLAYERS = 16;
 const POINTS = { regular: 1, drifter: 3, blank: 4, fool: 2 };
 // Optional extras, dealt on top of a role. The mime is public and changes every round.
-const EXTRAS = ['judge', 'avenger', 'fool', 'lovers', 'mime'];
+const EXTRAS = ['judge', 'avenger', 'fool', 'thief', 'lovers', 'mime'];
 const MIN_LOVERS = 5;
 
 const shuffle = a => {
@@ -77,6 +77,7 @@ class Game {
     if (['settings', 'start', 'next', 'out', 'kick', 'lobby'].includes(a)) return isHost ? this[a](v) : 'Seul l’hôte peut faire ça.';
     if (a === 'guess') return this.guess(p, v);
     if (a === 'pick') return this.pick(p, v);
+    if (a === 'steal') return this.steal(p, v);
   }
 
   settings(v) {
@@ -105,10 +106,18 @@ class Game {
     shuffle(s.players).forEach((p, i) => {
       p.role = i < st.blanks ? 'blank' : i < st.blanks + st.drifters ? 'drifter' : 'regular';
       p.word = s.pair[p.role] || null;
-      Object.assign(p, { alive: true, power: null, lover: null, shown: false, gain: 0 });
+      Object.assign(p, { alive: true, power: null, lover: null, stolen: null, shown: false, gain: 0 });
     });
-    const powers = [...['judge', 'avenger', 'fool'].filter(k => st[k]), ...(st.lovers ? ['lover', 'lover'] : [])];
-    const holders = shuffle(s.players).slice(0, powers.length);
+    // One extra each: at a small table with everything on, some are left out at random.
+    const pair = st.lovers ? ['lover', 'lover'] : [];
+    const powers = [...shuffle(['judge', 'avenger', 'fool', 'thief'].filter(k => st[k])).slice(0, s.players.length - pair.length), ...pair];
+    const holders = shuffle(s.players), t = powers.indexOf('thief');
+    // Never a Blank: they could steal the word, get voted out and win.
+    if (holders[t]?.role === 'blank') {
+      const j = holders.findIndex(p => p.role !== 'blank');
+      [holders[t], holders[j]] = [holders[j], holders[t]];
+    }
+    holders.length = powers.length;
     holders.forEach((p, i) => { p.power = powers[i]; });
     const [a, b] = holders.filter(p => p.power === 'lover');
     if (a) { a.lover = b.id; b.lover = a.id; }
@@ -172,6 +181,13 @@ class Game {
     if (s.phase === 'judge') return this.voteOut(target);
     this.fall(target, 'revenge');
     this.advance();
+  }
+
+  // The Thief looks at one player's word, once per game.
+  steal(p, id) {
+    const target = this.find(id);
+    if (this.s.phase !== 'play' || p.power !== 'thief' || !p.alive || p.stolen || !target?.alive || target === p) return;
+    p.stolen = target.id;
   }
 
   // One fall can cause others, and each may leave something to answer before the game goes on.
@@ -252,6 +268,7 @@ class Game {
       me: {
         id: p.id, name: p.name, isHost, word: p.word, alive: p.alive, playing: !!p.role,
         power: p.power || null, lover: p.lover || null,
+        stolen: p.stolen ? { id: p.stolen, word: this.find(p.stolen).word } : null,
         role: st.showRoles || p.role === 'blank' || !p.alive || end ? p.role : null,
       },
     };
